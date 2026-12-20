@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dubai thermal atlas</title>
+<meta name="description" content="Dubai land surface temperature and urban hot spots from Landsat, MODIS and Sentinel-3: seasonal, diurnal, daily and monthly.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#ffffff;--soft:#f4f2ee;--line:#e2ddd5;--ink:#1d1b19;--mute:#6b645c;--hot:#c81d25;--warm:#f4a259}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Times New Roman',Times,serif}
+h1,h2,h3{font-family:'Times New Roman',Times,serif;line-height:1.08;margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:8px 24px;padding:18px max(16px,3vw) 0}
+header h1{font-size:clamp(30px,3.8vw,46px);font-weight:700}
+header p{margin:4px 0 0;color:var(--mute)}
+#status{font-size:13px;color:var(--mute)}
+nav{display:flex;gap:4px;padding:14px max(16px,3vw) 0;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{flex:none;min-height:44px;padding:8px 16px;border:0;border-bottom:3px solid transparent;background:none;cursor:pointer;font-weight:600;color:var(--mute);font-size:15px}
+nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--hot)}
+</style>
+<header>
+  <div><h1>Dubai thermal atlas</h1><p id="sub">Land surface temperature and urban hot spots from Landsat, MODIS and Sentinel-3</p></div>
+  <div id="status">Loading…</div>
+</header>
+<nav role="tablist" aria-label="Atlas views">
+  <button role="tab" data-tab="seasonal" aria-selected="true">Seasonal</button>
+  <button role="tab" data-tab="diurnal" aria-selected="false">Diurnal</button>
+  <button role="tab" data-tab="daily" aria-selected="false">Daily hot spots</button>
+  <button role="tab" data-tab="monthly" aria-selected="false">Monthly hot spots</button>
+  <button role="tab" data-tab="about" aria-selected="false">About the data</button>
+</nav>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding:12px max(16px,3vw);background:var(--soft);border-bottom:1px solid var(--line)}
+.f{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}
+.f select{min-width:150px;min-height:42px;font-size:16px;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.f select:disabled{opacity:.45}
+.step{min-height:42px;min-width:44px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-size:18px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:42px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.seg button:disabled{opacity:.35;cursor:not-allowed}
+.op{width:130px;accent-color:var(--hot)}
+</style>
+<section class="bar" id="bar"></section>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:max(560px,calc(100vh - 230px))}
+#map{height:100%;background:#eef0f2}
+@media(max-width:920px){.main{grid-template-columns:1fr;height:auto}#map{height:66vh}}
+.px{image-rendering:pixelated}
+.leaflet-control-layers{font:14px 'Times New Roman',Times,serif;border-radius:8px}
+.leaflet-tooltip.lbl{background:rgba(255,255,255,.9);border:0;box-shadow:0 1px 3px rgba(0,0,0,.35);padding:0 5px;font-size:13px;font-weight:600;line-height:1.35;color:#1d1b19;border-radius:3px}
+.leaflet-tooltip.lbl::before{display:none}
+.nonames .leaflet-tooltip.lbl,.leaflet-tooltip.lbl.clash{display:none}
+.zrow{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px;margin:5px 0}
+.zbar{height:12px;background:#f0ede8;border-radius:3px;overflow:hidden}.zbar i{display:block;height:100%}
+.zrow small{font-weight:400;color:#6b645c}
+.hotpin span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#c81d25;color:#fff;font:700 13px 'Times New Roman',Times,serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.pinno{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#c81d25;color:#fff;font-size:12px;margin-right:4px}
+.look{margin-top:6px;min-height:34px;padding:4px 10px;border:1px solid #e2ddd5;border-radius:6px;background:#fff;cursor:pointer;font:inherit}
+.nmres{margin-top:4px;font-weight:600}
+.lbl .code{display:none;font-weight:400;color:#6b645c}.showcodes .lbl .code{display:inline}
+.sitekey{margin-top:6px}.sitekey label{cursor:pointer}.sitekey input{margin:0 2px 0 0;accent-color:#1d1b19}
+.chk{flex-direction:row;align-items:center;gap:8px;min-height:42px;color:var(--ink);font-size:15px}.chk input{width:20px;height:20px;accent-color:var(--hot)}
+.leaflet-container{font-family:'Times New Roman',Times,serif}
+.basegrey{filter:grayscale(1) brightness(1.06) contrast(.92)}
+.legend{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;min-width:200px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.legend b{display:block;margin-bottom:4px}
+.ramp{height:12px;border-radius:3px}
+.lr{display:flex;justify-content:space-between;color:var(--mute)}
+.cl{display:flex;align-items:center;gap:8px;margin-top:3px}.cl i{width:14px;height:14px;border-radius:3px;flex:none}
+.leaflet-popup-content{font:15px/1.45 'Times New Roman',Times,serif}
+aside{border-left:1px solid var(--line);padding:16px;overflow-y:auto}
+@media(max-width:920px){aside{border-left:0;border-top:1px solid var(--line)}}
+aside h2{font-size:22px;margin-bottom:6px}
+.kpi{display:flex;flex-wrap:wrap;gap:18px;margin:12px 0}
+.kpi b{display:block;font:700 34px/1 'Times New Roman',Times,serif;color:var(--hot)}
+.kpi span{font-size:13px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin:6px 0}
+ol.sites{list-style:none;margin:8px 0 0;padding:0}
+ol.sites li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+ol.sites li:hover{background:var(--soft)}
+ol.sites small{color:var(--mute)}
+ol.sites .v{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+svg text{font:13px 'Times New Roman',Times,serif;fill:var(--mute)}
+#about{max-width:900px;padding:24px max(16px,3vw) 48px;display:none}
+#about h2{font-size:26px;margin:22px 0 8px}
+#about p,#about li{max-width:72ch}
+table{border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left}
+</style>
+<div class="main" id="mainview">
+  <div id="map" role="region" aria-label="Map"></div>
+  <aside id="side" aria-live="polite"></aside>
+</div>
+
+<section id="about">
+  <h2>What the maps show</h2>
+  <p>Land surface temperature (LST) is how hot the ground and roofs are, not the air. All maps are drawn on fixed colour scales (day 15–65 °C, night 5–40 °C) so any two maps compare directly.</p>
+  <table>
+    <tr><th>Satellite</th><th>Pixel</th><th>Overpass (Dubai time)</th><th>How often</th></tr>
+    <tr><td>Landsat 8/9</td><td>30 m measured</td><td>~10:40</td><td>every 8 days (cloud-free monthly maps)</td></tr>
+    <tr><td>MODIS Terra / Aqua</td><td>1 km measured, 30 m estimated</td><td>~10:30, ~13:30, ~22:30, ~01:30</td><td>daily</td></tr>
+    <tr><td>Sentinel-3 SLSTR</td><td>1 km measured, 30 m estimated</td><td>~10:00, ~22:00</td><td>daily</td></tr>
+  </table>
+  <h2>What "rank" means</h2>
+  <p>Rank is a place's position among all built-up areas of Dubai in the same map, on a scale from 0 (coolest) to 100 (hottest). Every built-up area the satellite saw clearly is sorted from coolest to hottest, and each gets its position as a percentage.</p>
+  <ul>
+    <li><b>Rank 0</b> is the coolest built-up area in that map, <b>rank 50</b> is the middle (half the city is cooler, half hotter), and <b>rank 100</b> is the hottest.</li>
+    <li><b>Rank 95</b> means the place was hotter than 95% of built-up Dubai at that time, so it is in the top 5%. <b>Rank 94</b> means hotter than 94%, the top 6%.</li>
+    <li><b>Rank 90–100</b> is a <b>hot spot</b> (red), <b>75–89</b> is <b>warm</b> (orange), and <b>0–74</b> is other built-up area (light grey).</li>
+  </ul>
+  <p>Ranking compares each place with the rest of the city at the same moment, so it is fair across seasons (34 °C is extreme on a winter night but normal on a summer afternoon) and across satellites (MODIS reads a few degrees cooler than Landsat). The temperature is shown beside the rank: "rank 95 · 34.0 °C" means the place was 34.0 °C and among the hottest 5% of built-up Dubai. In the combined view, the ranks from MODIS and Sentinel-3 are averaged and ranked again, so a high combined rank means both satellites agree the place was among the hottest.</p>
+  <h2>Hot spots and the combined map</h2>
+  <ul>
+    <li><b>Hot spot</b>: a built-up area in the hottest 10% of built-up areas in that map (warm = hottest 25%). Ranking inside each map removes each satellite's own bias.</li>
+    <li><b>Combined</b>: each satellite's map is turned into a 0–100 rank, the ranks are averaged and ranked again. A place is a combined hot spot when the satellites agree it is among the hottest.</li>
+    <li><b>Daily</b>: MODIS and Sentinel-3 on a 1 km grid for every day with at least 30% of the city cloud-free. Landsat passes too rarely to be daily, so it appears in the seasonal and monthly views.</li>
+    <li><b>Monthly</b>: the share of clear days a place was a hot spot. <b>Persistent</b> = hot on at least half of the clear days (and at least 3 of them).</li>
+    <li><b>Urban zones</b>: dense downtown (Local Climate Zones 1–3), open suburbs (4–6) and industrial (8, 10) inside built-up land, plus green areas and open desert. Every temperature map lists the average of each zone, and the Diurnal chart shows each zone through the day.</li>
+    <li><b>Hot areas outside the study sites</b>: connected patches of hot spots that do not touch any of the 80 study sites, shown as numbered red markers with their size, temperature and distance from the nearest site. "Look up the area name" asks OpenStreetMap for the neighbourhood name.</li>
+    <li><b>Persistent (seasonal)</b>: hot in at least half of the day maps, half of the night maps, or both.</li>
+  </ul>
+  <h2>Limits</h2>
+  <ul>
+    <li>30 m MODIS and Sentinel-3 maps are neural-network estimates from AlphaEarth embeddings; each 1 km square keeps the satellite's measured mean.</li>
+    <li>MODIS reads about 4–12 °C cooler than Landsat in the morning. Compare patterns and ranks across satellites, not absolute values.</li>
+    <li>Built-up areas come from the AlphaEarth four-class land cover (84% agreement with the 80 study sites).</li>
+  </ul>
+  <p class="note">Data: Landsat 8/9 (USGS), MODIS MOD11A1/MYD11A1 (NASA), Sentinel-3 SLSTR (ESA/EUMETSAT, via Microsoft Planetary Computer), AlphaEarth Foundations Satellite Embedding (Google and Google DeepMind). Basemaps: Esri World Imagery (© Esri, Maxar, Earthstar Geographics) and © OpenStreetMap contributors.</p>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const NAMES = {"DES_C_01":"Hessyan 2","DES_C_02":"Hessyan 1","DES_C_03":"Jabal Ali","DES_C_04":"Hadaeq Sheikh Mohammed Bin Rashid","DES_C_05":"Za'abeel","DES_C_06":"Al Wajeha Al Bahriya","DES_C_07":"Dubai Hills","DES_C_08":"Meydan","DES_C_09":"Bur Dubai","DES_C_10":"Jabal Ali","DES_I_01":"Al Selal/Madinat Latifa","DES_I_02":"Lehbab Second","DES_I_03_adj":"Al Athbah","DES_I_04":"Grayteesah","DES_I_05":"Al O'shoosh","DES_I_06":"Ghadeer Barashy","DES_I_07":"Al Lesaily","DES_I_08":"Umm Al Daman","DES_I_09":"Enkhali","DES_I_10":"Umm Nahad 2/Madinat Hind 2","URB_C_01":"Bur Dubai","URB_C_02":"Riggat Al Buteen","URB_C_03_adj":"Jabal Ali","URB_C_04_adj":"Jabal Ali","URB_C_05_adj":"Al Quoz Industrial Area 4","URB_C_06":"Dubai International Airport","URB_C_07":"Al Safa 2","URB_C_08":"Al Quoz 4","URB_C_09":"Jabal Ali","URB_C_10":"Jabal Ali","URB_I_01":"Warsan 1","URB_I_02":"Warsan 1","URB_I_03_adj":"Madinat Al Mataar","URB_I_04":"Saih Shuaib 4","URB_I_05_adj":"Wadi Al Safa 3","URB_I_06":"Umm Nahad 4/Madinat Hind 4","URB_I_07":"Al Ruwayyah 3","URB_I_08":"Al Lesaily","URB_I_09":"Mushrif","URB_I_10":"Wadi Al Safa 2","VEG_C_01_adj":"Emirates Hills","VEG_C_02_adj":"Al Sufouh","VEG_C_03_adj":"Al Thanyah 5","VEG_C_04":"Jumeirah 2","VEG_C_05":"Al Jaddaf","VEG_C_06":"Emirates Hills","VEG_C_07":"Al Thanyah First","VEG_C_08":"Za'abeel","VEG_C_09":"Bur Dubai","VEG_C_10":"Port Saeed","VEG_I_01":"Al Awir 2","VEG_I_02":"Lehbab Second","VEG_I_03":"Al Selal/Madinat Latifa","VEG_I_04_adj":"Lehbab First","VEG_I_05":"Margab","VEG_I_06":"Wadi Al Amardi","VEG_I_07":"Lehbab Palace","VEG_I_08":"Le Hemaira","VEG_I_09":"Saih Al Salam","VEG_I_10":"Saih Al Salam","WAT_D_01":"Al Wajeha Al Bahriya","WAT_D_02":"Dubai Emirate","WAT_D_03":"Dubai","WAT_D_04":"Dubai Emirate","WAT_D_05":"Jumeirah Island 2","WAT_M_01":"Al Jaddaf","WAT_M_02":"Al Barsha South 1","WAT_M_03":"Al Layan 2","WAT_M_04":"Madinat Al Mataar","WAT_M_05":"Wadi Al Safa 5","WAT_M_06":"Al Jaddaf","WAT_M_07":"Za'abeel 2","WAT_M_08":"Business Bay","WAT_M_09":"Umm Hurair 2","WAT_M_10":"Nad Al Sheba","WAT_S_01":"Al Jaddaf","WAT_S_02":"Al Barsha South 1","WAT_S_03":"Hessyan 2","WAT_S_04":"Madinat Al Mataar","WAT_S_05":"Jabal Ali"};
+const nm = s => s.name || NAMES[s.id] || s.id;
+const SITES_GJ = {"type":"FeatureCollection","features":[{"type":"Feature","properties":{"id":"DES_C_01","name":"Hessyan 2","cls":"Desert","lon":54.964777,"lat":24.944064},"geometry":{"type":"Polygon","coordinates":[[[54.965537,24.943372],[54.965537,24.944757],[54.964018,24.944757],[54.964018,24.943372],[54.965537,24.943372]]]}},{"type":"Feature","properties":{"id":"DES_C_02","name":"Hessyan 1","cls":"Desert","lon":55.000546,"lat":24.973812},"geometry":{"type":"Polygon","coordinates":[[[55.001342,24.973087],[55.001342,24.974536],[54.999751,24.974536],[54.999751,24.973087],[55.001342,24.973087]]]}},{"type":"Feature","properties":{"id":"DES_C_03","name":"Jabal Ali","cls":"Desert","lon":55.141525,"lat":25.011548},"geometry":{"type":"Polygon","coordinates":[[[55.142298,25.010844],[55.142298,25.012253],[55.140751,25.012253],[55.140751,25.010844],[55.142298,25.010844]]]}},{"type":"Feature","properties":{"id":"DES_C_04","name":"Hadaeq Sheikh Mohammed Bin Rashid","cls":"Desert","lon":55.261364,"lat":25.13625},"geometry":{"type":"Polygon","coordinates":[[[55.262128,25.135554],[55.262128,25.136946],[55.260599,25.136946],[55.260599,25.135554],[55.262128,25.135554]]]}},{"type":"Feature","properties":{"id":"DES_C_05","name":"Za'abeel","cls":"Desert","lon":55.291396,"lat":25.218185},"geometry":{"type":"Polygon","coordinates":[[[55.292163,25.217487],[55.292163,25.218884],[55.290628,25.218884],[55.290628,25.217487],[55.292163,25.217487]]]}},{"type":"Feature","properties":{"id":"DES_C_06","name":"Al Wajeha Al Bahriya","cls":"Desert","lon":55.011087,"lat":24.949144},"geometry":{"type":"Polygon","coordinates":[[[55.011862,24.948438],[55.011862,24.949851],[55.010311,24.949851],[55.010311,24.948438],[55.011862,24.948438]]]}},{"type":"Feature","properties":{"id":"DES_C_07","name":"Dubai Hills","cls":"Desert","lon":55.260773,"lat":25.110253},"geometry":{"type":"Polygon","coordinates":[[[55.261526,25.109567],[55.261526,25.110939],[55.26002,25.110939],[55.26002,25.109567],[55.261526,25.109567]]]}},{"type":"Feature","properties":{"id":"DES_C_08","name":"Meydan","cls":"Desert","lon":55.287428,"lat":25.179839},"geometry":{"type":"Polygon","coordinates":[[[55.288213,25.179124],[55.288213,25.180554],[55.286643,25.180554],[55.286643,25.179124],[55.288213,25.179124]]]}},{"type":"Feature","properties":{"id":"DES_C_09","name":"Bur Dubai","cls":"Desert","lon":55.277499,"lat":25.254295},"geometry":{"type":"Polygon","coordinates":[[[55.278249,25.253612],[55.278249,25.254977],[55.276749,25.254977],[55.276749,25.253612],[55.278249,25.253612]]]}},{"type":"Feature","properties":{"id":"DES_C_10","name":"Jabal Ali","cls":"Desert","lon":55.117975,"lat":25.023597},"geometry":{"type":"Polygon","coordinates":[[[55.118724,25.022915],[55.118724,25.024279],[55.117226,25.024279],[55.117226,25.022915],[55.118724,25.022915]]]}},{"type":"Feature","properties":{"id":"DES_I_01","name":"Al Selal/Madinat Latifa","cls":"Desert","lon":55.284869,"lat":24.936285},"geometry":{"type":"Polygon","coordinates":[[[55.285612,24.935607],[55.285612,24.936963],[55.284126,24.936963],[55.284126,24.935607],[55.285612,24.935607]]]}},{"type":"Feature","properties":{"id":"DES_I_02","name":"Lehbab Second","cls":"Desert","lon":55.550608,"lat":24.977369},"geometry":{"type":"Polygon","coordinates":[[[55.551368,24.976676],[55.551368,24.978061],[55.549849,24.978061],[55.549849,24.976676],[55.551368,24.976676]]]}},{"type":"Feature","properties":{"id":"DES_I_03_adj","name":"Al Athbah","cls":"Desert","lon":55.500581,"lat":25.178185},"geometry":{"type":"Polygon","coordinates":[[[55.501359,25.177477],[55.501359,25.178893],[55.499803,25.178893],[55.499803,25.177477],[55.501359,25.177477]]]}},{"type":"Feature","properties":{"id":"DES_I_04","name":"Grayteesah","cls":"Desert","lon":55.487611,"lat":24.848721},"geometry":{"type":"Polygon","coordinates":[[[55.488367,24.848031],[55.488367,24.849411],[55.486855,24.849411],[55.486855,24.848031],[55.488367,24.848031]]]}},{"type":"Feature","properties":{"id":"DES_I_05","name":"Al O'shoosh","cls":"Desert","lon":55.352877,"lat":24.699946},"geometry":{"type":"Polygon","coordinates":[[[55.353627,24.699261],[55.353627,24.700631],[55.352127,24.700631],[55.352127,24.699261],[55.353627,24.699261]]]}},{"type":"Feature","properties":{"id":"DES_I_06","name":"Ghadeer Barashy","cls":"Desert","lon":55.319469,"lat":24.811645},"geometry":{"type":"Polygon","coordinates":[[[55.320222,24.810958],[55.320222,24.812332],[55.318717,24.812332],[55.318717,24.810958],[55.320222,24.810958]]]}},{"type":"Feature","properties":{"id":"DES_I_07","name":"Al Lesaily","cls":"Desert","lon":55.382531,"lat":24.913775},"geometry":{"type":"Polygon","coordinates":[[[55.383304,24.913069],[55.383304,24.91448],[55.381757,24.91448],[55.381757,24.913069],[55.383304,24.913069]]]}},{"type":"Feature","properties":{"id":"DES_I_08","name":"Umm Al Daman","cls":"Desert","lon":55.474964,"lat":25.061438},"geometry":{"type":"Polygon","coordinates":[[[55.475721,25.060749],[55.475721,25.062127],[55.474208,25.062127],[55.474208,25.060749],[55.475721,25.060749]]]}},{"type":"Feature","properties":{"id":"DES_I_09","name":"Enkhali","cls":"Desert","lon":55.556529,"lat":25.139894},"geometry":{"type":"Polygon","coordinates":[[[55.557301,25.139192],[55.557301,25.140596],[55.555758,25.140596],[55.555758,25.139192],[55.557301,25.139192]]]}},{"type":"Feature","properties":{"id":"DES_I_10","name":"Umm Nahad 2/Madinat Hind 2","cls":"Desert","lon":55.339607,"lat":25.057856},"geometry":{"type":"Polygon","coordinates":[[[55.34036,25.057171],[55.34036,25.058542],[55.338855,25.058542],[55.338855,25.057171],[55.34036,25.057171]]]}},{"type":"Feature","properties":{"id":"URB_C_01","name":"Bur Dubai","cls":"Urban","lon":55.273326,"lat":25.250104},"geometry":{"type":"Polygon","coordinates":[[[55.274101,25.2494],[55.274101,25.250809],[55.272551,25.250809],[55.272551,25.2494],[55.274101,25.2494]]]}},{"type":"Feature","properties":{"id":"URB_C_02","name":"Riggat Al Buteen","cls":"Urban","lon":55.315649,"lat":25.264674},"geometry":{"type":"Polygon","coordinates":[[[55.316423,25.26397],[55.316423,25.265377],[55.314875,25.265377],[55.314875,25.26397],[55.316423,25.26397]]]}},{"type":"Feature","properties":{"id":"URB_C_03_adj","name":"Jabal Ali","cls":"Urban","lon":55.086328,"lat":25.020226},"geometry":{"type":"Polygon","coordinates":[[[55.087072,25.019548],[55.087072,25.020903],[55.085584,25.020903],[55.085584,25.019548],[55.087072,25.019548]]]}},{"type":"Feature","properties":{"id":"URB_C_04_adj","name":"Jabal Ali","cls":"Urban","lon":55.081101,"lat":25.002431},"geometry":{"type":"Polygon","coordinates":[[[55.081875,25.001725],[55.081875,25.003136],[55.080327,25.003136],[55.080327,25.001725],[55.081875,25.001725]]]}},{"type":"Feature","properties":{"id":"URB_C_05_adj","name":"Al Quoz Industrial Area 4","cls":"Urban","lon":55.227106,"lat":25.113646},"geometry":{"type":"Polygon","coordinates":[[[55.227866,25.112954],[55.227866,25.114338],[55.226346,25.114338],[55.226346,25.112954],[55.227866,25.112954]]]}},{"type":"Feature","properties":{"id":"URB_C_06","name":"Dubai International Airport","cls":"Urban","lon":55.371609,"lat":25.250698},"geometry":{"type":"Polygon","coordinates":[[[55.372362,25.250012],[55.372362,25.251383],[55.370855,25.251383],[55.370855,25.250012],[55.372362,25.250012]]]}},{"type":"Feature","properties":{"id":"URB_C_07","name":"Al Safa 2","cls":"Urban","lon":55.229833,"lat":25.159578},"geometry":{"type":"Polygon","coordinates":[[[55.23059,25.158889],[55.23059,25.160267],[55.229076,25.160267],[55.229076,25.158889],[55.23059,25.158889]]]}},{"type":"Feature","properties":{"id":"URB_C_08","name":"Al Quoz 4","cls":"Urban","lon":55.261104,"lat":25.157151},"geometry":{"type":"Polygon","coordinates":[[[55.261854,25.156469],[55.261854,25.157833],[55.260354,25.157833],[55.260354,25.156469],[55.261854,25.156469]]]}},{"type":"Feature","properties":{"id":"URB_C_09","name":"Jabal Ali","cls":"Urban","lon":55.045547,"lat":24.987339},"geometry":{"type":"Polygon","coordinates":[[[55.046304,24.986649],[55.046304,24.988029],[55.04479,24.988029],[55.04479,24.986649],[55.046304,24.986649]]]}},{"type":"Feature","properties":{"id":"URB_C_10","name":"Jabal Ali","cls":"Urban","lon":55.074462,"lat":24.985222},"geometry":{"type":"Polygon","coordinates":[[[55.07522,24.984531],[55.07522,24.985913],[55.073704,24.985913],[55.073704,24.984531],[55.07522,24.984531]]]}},{"type":"Feature","properties":{"id":"URB_I_01","name":"Warsan 1","cls":"Urban","lon":55.414311,"lat":25.168869},"geometry":{"type":"Polygon","coordinates":[[[55.415079,25.168171],[55.415079,25.169568],[55.413543,25.169568],[55.413543,25.168171],[55.415079,25.168171]]]}},{"type":"Feature","properties":{"id":"URB_I_02","name":"Warsan 1","cls":"Urban","lon":55.390919,"lat":25.178931},"geometry":{"type":"Polygon","coordinates":[[[55.391693,25.178227],[55.391693,25.179635],[55.390145,25.179635],[55.390145,25.178227],[55.391693,25.178227]]]}},{"type":"Feature","properties":{"id":"URB_I_03_adj","name":"Madinat Al Mataar","cls":"Urban","lon":55.182274,"lat":24.884971},"geometry":{"type":"Polygon","coordinates":[[[55.183051,24.884261],[55.183051,24.88568],[55.181496,24.88568],[55.181496,24.884261],[55.183051,24.884261]]]}},{"type":"Feature","properties":{"id":"URB_I_04","name":"Saih Shuaib 4","cls":"Urban","lon":55.098329,"lat":24.816021},"geometry":{"type":"Polygon","coordinates":[[[55.09909,24.815326],[55.09909,24.816715],[55.097569,24.816715],[55.097569,24.815326],[55.09909,24.815326]]]}},{"type":"Feature","properties":{"id":"URB_I_05_adj","name":"Wadi Al Safa 3","cls":"Urban","lon":55.362652,"lat":25.118707},"geometry":{"type":"Polygon","coordinates":[[[55.363397,25.118028],[55.363397,25.119385],[55.361907,25.119385],[55.361907,25.118028],[55.363397,25.118028]]]}},{"type":"Feature","properties":{"id":"URB_I_06","name":"Umm Nahad 4/Madinat Hind 4","cls":"Urban","lon":55.347349,"lat":25.024558},"geometry":{"type":"Polygon","coordinates":[[[55.348095,25.023878],[55.348095,25.025237],[55.346604,25.025237],[55.346604,25.023878],[55.348095,25.023878]]]}},{"type":"Feature","properties":{"id":"URB_I_07","name":"Al Ruwayyah 3","cls":"Urban","lon":55.487133,"lat":25.145412},"geometry":{"type":"Polygon","coordinates":[[[55.487879,25.144733],[55.487879,25.146091],[55.486387,25.146091],[55.486387,25.144733],[55.487879,25.144733]]]}},{"type":"Feature","properties":{"id":"URB_I_08","name":"Al Lesaily","cls":"Urban","lon":55.482574,"lat":24.926827},"geometry":{"type":"Polygon","coordinates":[[[55.483341,24.926128],[55.483341,24.927526],[55.481807,24.927526],[55.481807,24.926128],[55.483341,24.926128]]]}},{"type":"Feature","properties":{"id":"URB_I_09","name":"Mushrif","cls":"Urban","lon":55.449996,"lat":25.198222},"geometry":{"type":"Polygon","coordinates":[[[55.450749,25.197537],[55.450749,25.198906],[55.449244,25.198906],[55.449244,25.197537],[55.450749,25.197537]]]}},{"type":"Feature","properties":{"id":"URB_I_10","name":"Wadi Al Safa 2","cls":"Urban","lon":55.379366,"lat":25.102584},"geometry":{"type":"Polygon","coordinates":[[[55.380147,25.101873],[55.380147,25.103296],[55.378585,25.103296],[55.378585,25.101873],[55.380147,25.101873]]]}},{"type":"Feature","properties":{"id":"VEG_C_01_adj","name":"Emirates Hills","cls":"Vegetation","lon":55.165823,"lat":25.090001},"geometry":{"type":"Polygon","coordinates":[[[55.16659,25.089302],[55.16659,25.090699],[55.165055,25.090699],[55.165055,25.089302],[55.16659,25.089302]]]}},{"type":"Feature","properties":{"id":"VEG_C_02_adj","name":"Al Sufouh","cls":"Vegetation","lon":55.189456,"lat":25.117639},"geometry":{"type":"Polygon","coordinates":[[[55.19021,25.116953],[55.19021,25.118325],[55.188703,25.118325],[55.188703,25.116953],[55.19021,25.116953]]]}},{"type":"Feature","properties":{"id":"VEG_C_03_adj","name":"Al Thanyah 5","cls":"Vegetation","lon":55.157381,"lat":25.053906},"geometry":{"type":"Polygon","coordinates":[[[55.158135,25.05322],[55.158135,25.054592],[55.156628,25.054592],[55.156628,25.05322],[55.158135,25.05322]]]}},{"type":"Feature","properties":{"id":"VEG_C_04","name":"Jumeirah 2","cls":"Vegetation","lon":55.243182,"lat":25.199827},"geometry":{"type":"Polygon","coordinates":[[[55.243949,25.199129],[55.243949,25.200525],[55.242415,25.200525],[55.242415,25.199129],[55.243949,25.199129]]]}},{"type":"Feature","properties":{"id":"VEG_C_05","name":"Al Jaddaf","cls":"Vegetation","lon":55.312553,"lat":25.19099},"geometry":{"type":"Polygon","coordinates":[[[55.313307,25.190305],[55.313307,25.191676],[55.3118,25.191676],[55.3118,25.190305],[55.313307,25.190305]]]}},{"type":"Feature","properties":{"id":"VEG_C_06","name":"Emirates Hills","cls":"Vegetation","lon":55.15857,"lat":25.081682},"geometry":{"type":"Polygon","coordinates":[[[55.159318,25.081001],[55.159318,25.082363],[55.157823,25.082363],[55.157823,25.081001],[55.159318,25.081001]]]}},{"type":"Feature","properties":{"id":"VEG_C_07","name":"Al Thanyah First","cls":"Vegetation","lon":55.185166,"lat":25.083706},"geometry":{"type":"Polygon","coordinates":[[[55.185911,25.083027],[55.185911,25.084384],[55.184421,25.084384],[55.184421,25.083027],[55.185911,25.083027]]]}},{"type":"Feature","properties":{"id":"VEG_C_08","name":"Za'abeel","cls":"Vegetation","lon":55.282995,"lat":25.209066},"geometry":{"type":"Polygon","coordinates":[[[55.283747,25.208381],[55.283747,25.20975],[55.282243,25.20975],[55.282243,25.208381],[55.283747,25.208381]]]}},{"type":"Feature","properties":{"id":"VEG_C_09","name":"Bur Dubai","cls":"Vegetation","lon":55.295662,"lat":25.23637},"geometry":{"type":"Polygon","coordinates":[[[55.296426,25.235676],[55.296426,25.237065],[55.294899,25.237065],[55.294899,25.235676],[55.296426,25.235676]]]}},{"type":"Feature","properties":{"id":"VEG_C_10","name":"Port Saeed","cls":"Vegetation","lon":55.336685,"lat":25.240357},"geometry":{"type":"Polygon","coordinates":[[[55.337447,25.239664],[55.337447,25.24105],[55.335923,25.24105],[55.335923,25.239664],[55.337447,25.239664]]]}},{"type":"Feature","properties":{"id":"VEG_I_01","name":"Al Awir 2","cls":"Vegetation","lon":55.547589,"lat":25.170439},"geometry":{"type":"Polygon","coordinates":[[[55.548346,25.16975],[55.548346,25.171128],[55.546832,25.171128],[55.546832,25.16975],[55.548346,25.16975]]]}},{"type":"Feature","properties":{"id":"VEG_I_02","name":"Lehbab Second","cls":"Vegetation","lon":55.586216,"lat":25.033783},"geometry":{"type":"Polygon","coordinates":[[[55.586983,25.033085],[55.586983,25.034482],[55.585449,25.034482],[55.585449,25.033085],[55.586983,25.033085]]]}},{"type":"Feature","properties":{"id":"VEG_I_03","name":"Al Selal/Madinat Latifa","cls":"Vegetation","lon":55.285536,"lat":24.863066},"geometry":{"type":"Polygon","coordinates":[[[55.286288,24.86238],[55.286288,24.863751],[55.284785,24.863751],[55.284785,24.86238],[55.286288,24.86238]]]}},{"type":"Feature","properties":{"id":"VEG_I_04_adj","name":"Lehbab First","cls":"Vegetation","lon":55.575171,"lat":25.067121},"geometry":{"type":"Polygon","coordinates":[[[55.575922,25.066437],[55.575922,25.067806],[55.57442,25.067806],[55.57442,25.066437],[55.575922,25.066437]]]}},{"type":"Feature","properties":{"id":"VEG_I_05","name":"Margab","cls":"Vegetation","lon":55.599777,"lat":24.827608},"geometry":{"type":"Polygon","coordinates":[[[55.600526,24.826924],[55.600526,24.828292],[55.599027,24.828292],[55.599027,24.826924],[55.600526,24.826924]]]}},{"type":"Feature","properties":{"id":"VEG_I_06","name":"Wadi Al Amardi","cls":"Vegetation","lon":55.511337,"lat":25.200851},"geometry":{"type":"Polygon","coordinates":[[[55.512089,25.200166],[55.512089,25.201535],[55.510585,25.201535],[55.510585,25.200166],[55.512089,25.200166]]]}},{"type":"Feature","properties":{"id":"VEG_I_07","name":"Lehbab Palace","cls":"Vegetation","lon":55.567305,"lat":25.101681},"geometry":{"type":"Polygon","coordinates":[[[55.56806,25.100993],[55.56806,25.102368],[55.566549,25.102368],[55.566549,25.100993],[55.56806,25.100993]]]}},{"type":"Feature","properties":{"id":"VEG_I_08","name":"Le Hemaira","cls":"Vegetation","lon":55.461652,"lat":25.02183},"geometry":{"type":"Polygon","coordinates":[[[55.462396,25.021152],[55.462396,25.022507],[55.460908,25.022507],[55.460908,25.021152],[55.462396,25.021152]]]}},{"type":"Feature","properties":{"id":"VEG_I_09","name":"Saih Al Salam","cls":"Vegetation","lon":55.351977,"lat":24.894994},"geometry":{"type":"Polygon","coordinates":[[[55.352722,24.894315],[55.352722,24.895674],[55.351232,24.895674],[55.351232,24.894315],[55.352722,24.894315]]]}},{"type":"Feature","properties":{"id":"VEG_I_10","name":"Saih Al Salam","cls":"Vegetation","lon":55.366599,"lat":24.859555},"geometry":{"type":"Polygon","coordinates":[[[55.367344,24.858875],[55.367344,24.860236],[55.365854,24.860236],[55.365854,24.858875],[55.367344,24.858875]]]}},{"type":"Feature","properties":{"id":"WAT_D_01","name":"Al Wajeha Al Bahriya","cls":"Water","lon":54.915447,"lat":25.005521},"geometry":{"type":"Polygon","coordinates":[[[54.916191,25.004844],[54.916191,25.006198],[54.914704,25.006198],[54.914704,25.004844],[54.916191,25.004844]]]}},{"type":"Feature","properties":{"id":"WAT_D_02","name":"Dubai Emirate","cls":"Water","lon":55.019403,"lat":25.086189},"geometry":{"type":"Polygon","coordinates":[[[55.020168,25.085493],[55.020168,25.086886],[55.018639,25.086886],[55.018639,25.085493],[55.020168,25.085493]]]}},{"type":"Feature","properties":{"id":"WAT_D_03","name":"Dubai","cls":"Water","lon":55.143766,"lat":25.264104},"geometry":{"type":"Polygon","coordinates":[[[55.144521,25.263418],[55.144521,25.26479],[55.143012,25.26479],[55.143012,25.263418],[55.144521,25.263418]]]}},{"type":"Feature","properties":{"id":"WAT_D_04","name":"Dubai Emirate","cls":"Water","lon":55.073204,"lat":25.072263},"geometry":{"type":"Polygon","coordinates":[[[55.073958,25.071577],[55.073958,25.07295],[55.07245,25.07295],[55.07245,25.071577],[55.073958,25.071577]]]}},{"type":"Feature","properties":{"id":"WAT_D_05","name":"Jumeirah Island 2","cls":"Water","lon":55.215289,"lat":25.205258},"geometry":{"type":"Polygon","coordinates":[[[55.216057,25.204559],[55.216057,25.205956],[55.214521,25.205956],[55.214521,25.204559],[55.216057,25.204559]]]}},{"type":"Feature","properties":{"id":"WAT_M_01","name":"Al Jaddaf","cls":"Water","lon":55.324782,"lat":25.195867},"geometry":{"type":"Polygon","coordinates":[[[55.325562,25.195157],[55.325562,25.196578],[55.324001,25.196578],[55.324001,25.195157],[55.325562,25.195157]]]}},{"type":"Feature","properties":{"id":"WAT_M_02","name":"Al Barsha South 1","cls":"Water","lon":55.21784,"lat":25.077838},"geometry":{"type":"Polygon","coordinates":[[[55.21859,25.077155],[55.21859,25.07852],[55.21709,25.07852],[55.21709,25.077155],[55.21859,25.077155]]]}},{"type":"Feature","properties":{"id":"WAT_M_03","name":"Al Layan 2","cls":"Water","lon":55.163213,"lat":24.737088},"geometry":{"type":"Polygon","coordinates":[[[55.163978,24.736389],[55.163978,24.737787],[55.162447,24.737787],[55.162447,24.736389],[55.163978,24.736389]]]}},{"type":"Feature","properties":{"id":"WAT_M_04","name":"Madinat Al Mataar","cls":"Water","lon":55.211371,"lat":24.920462},"geometry":{"type":"Polygon","coordinates":[[[55.212134,24.919766],[55.212134,24.921157],[55.210609,24.921157],[55.210609,24.919766],[55.212134,24.919766]]]}},{"type":"Feature","properties":{"id":"WAT_M_05","name":"Wadi Al Safa 5","cls":"Water","lon":55.341226,"lat":25.076601},"geometry":{"type":"Polygon","coordinates":[[[55.342013,25.075883],[55.342013,25.077318],[55.340438,25.077318],[55.340438,25.075883],[55.342013,25.075883]]]}},{"type":"Feature","properties":{"id":"WAT_M_06","name":"Al Jaddaf","cls":"Water","lon":55.344351,"lat":25.215013},"geometry":{"type":"Polygon","coordinates":[[[55.345138,25.214296],[55.345138,25.215729],[55.343563,25.215729],[55.343563,25.214296],[55.345138,25.214296]]]}},{"type":"Feature","properties":{"id":"WAT_M_07","name":"Za'abeel 2","cls":"Water","lon":55.302258,"lat":25.193012},"geometry":{"type":"Polygon","coordinates":[[[55.303024,25.192315],[55.303024,25.193709],[55.301492,25.193709],[55.301492,25.192315],[55.303024,25.192315]]]}},{"type":"Feature","properties":{"id":"WAT_M_08","name":"Business Bay","cls":"Water","lon":55.268704,"lat":25.1828},"geometry":{"type":"Polygon","coordinates":[[[55.269452,25.182119],[55.269452,25.18348],[55.267957,25.18348],[55.267957,25.182119],[55.269452,25.182119]]]}},{"type":"Feature","properties":{"id":"WAT_M_09","name":"Umm Hurair 2","cls":"Water","lon":55.326869,"lat":25.247781},"geometry":{"type":"Polygon","coordinates":[[[55.327639,25.247081],[55.327639,25.248481],[55.326099,25.248481],[55.326099,25.247081],[55.327639,25.247081]]]}},{"type":"Feature","properties":{"id":"WAT_M_10","name":"Nad Al Sheba","cls":"Water","lon":55.366506,"lat":25.163253},"geometry":{"type":"Polygon","coordinates":[[[55.367258,25.162568],[55.367258,25.163939],[55.365753,25.163939],[55.365753,25.162568],[55.367258,25.162568]]]}},{"type":"Feature","properties":{"id":"WAT_S_01","name":"Al Jaddaf","cls":"Water","lon":55.324782,"lat":25.195867},"geometry":{"type":"Polygon","coordinates":[[[55.325562,25.195157],[55.325562,25.196578],[55.324001,25.196578],[55.324001,25.195157],[55.325562,25.195157]]]}},{"type":"Feature","properties":{"id":"WAT_S_02","name":"Al Barsha South 1","cls":"Water","lon":55.21784,"lat":25.077838},"geometry":{"type":"Polygon","coordinates":[[[55.21859,25.077155],[55.21859,25.07852],[55.21709,25.07852],[55.21709,25.077155],[55.21859,25.077155]]]}},{"type":"Feature","properties":{"id":"WAT_S_03","name":"Hessyan 2","cls":"Water","lon":54.979686,"lat":24.973191},"geometry":{"type":"Polygon","coordinates":[[[54.980454,24.972491],[54.980454,24.97389],[54.978919,24.97389],[54.978919,24.972491],[54.980454,24.972491]]]}},{"type":"Feature","properties":{"id":"WAT_S_04","name":"Madinat Al Mataar","cls":"Water","lon":55.211371,"lat":24.920462},"geometry":{"type":"Polygon","coordinates":[[[55.212134,24.919766],[55.212134,24.921157],[55.210609,24.921157],[55.210609,24.919766],[55.212134,24.919766]]]}},{"type":"Feature","properties":{"id":"WAT_S_05","name":"Jabal Ali","cls":"Water","lon":55.052228,"lat":25.044321},"geometry":{"type":"Polygon","coordinates":[[[55.053017,25.043602],[55.053017,25.04504],[55.051439,25.04504],[55.051439,25.043602],[55.053017,25.043602]]]}}]};
+const ZN = [["dense","Dense downtown","#7b3294"],["open","Open suburbs","#b38fcc"],["industrial","Industrial","#525252"],["built_other","Other built-up","#9e9e9e"],["green","Green areas","#2e8b57"],["desert","Open desert","#c9a227"]];
+const SCOL = {Urban:"#7b3294", Desert:"#d4a017", Vegetation:"#2e8b57", Water:"#1f78b4"};
+let showCls = {Urban:true, Desert:true, Vegetation:true, Water:true};
+const CLS = {Desert:"Desert area",Urban:"Urban area",Vegetation:"Green area",Water:"Water"};
+const CARTO_KEY = "";   // optional: paste a free CARTO basemap key here for the CARTO light map; empty = OpenStreetMap in grey
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SN = {combined:"Combined (all satellites)", landsat:"Landsat (30 m)", modis:"MODIS", slstr:"Sentinel-3"};
+const SEAS = ["winter","spring","summer","autumn"], SL = {winter:"Winter (Dec–Feb)",spring:"Spring (Mar–May)",summer:"Summer (Jun–Aug)",autumn:"Autumn (Sep–Nov)",all:"All seasons"};
+const TORD = ["morning","afternoon","evening","night"];
+const HOTC = [["other built-up","#c9cdd3"],["warm (hottest 25%)","#f4a259"],["hot spot (hottest 10%)","#c81d25"]];
+const MCL = [["built-up, never hot","#c9cdd3"],["occasional (< 25% of days)","#fde0a1"],["frequent (25–50%)","#f4a259"],["persistent (≥ 50%)","#c81d25"]];
+let A, LY = [], map, overlay, sitesLayer, legendCtl, tab = "seasonal";
+const st = {
+  seasonal:{sat:"modis", season:"summer", time:"night", view:"lst"},
+  diurnal:{sat:"modis", season:"summer", time:"night", site:""},
+  daily:{sat:"combined", dn:"night", month:"", date:""},
+  monthly:{sat:"combined", dn:"night", month:""}
+};
+try { const s = JSON.parse(localStorage.getItem("dta_state2")||"null"); if (s) for (const k in st) Object.assign(st[k], s[k]||{}); } catch(e) {}
+const save = () => { try { localStorage.setItem("dta_state2", JSON.stringify(st)); } catch(e) {} };
+let showNames = true;
+const fmtMonth = w => { const [y,m] = w.split("-"); return new Date(+y,+m-1,1).toLocaleString("en-GB",{month:"long",year:"numeric"}); };
+const fmtDay = w => { const [y,m,d] = w.split("-"); return new Date(+y,+m-1,+d).toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"}); };
+const uniq = a => [...new Set(a)];
+
+/* ---------- controls ---------- */
+function sel(id, label, opts, val, on, dis){
+  return {html:`<label class="f">${esc(label)}<select id="${id}" ${dis?"disabled":""}>${opts.map(([v,t,d]) => `<option value="${esc(v)}" ${v===val?"selected":""} ${d?"disabled":""}>${esc(t)}</option>`).join("")}</select></label>`, id, on};
+}
+function bar(items){
+  $("#bar").innerHTML = items.map(i => i.html).join("") + `<label class="f">Map strength<input class="op" id="op" type="range" min="20" max="100" value="${Math.round(opacity*100)}"></label><label class="f chk"><input type="checkbox" id="names" ${showNames?"checked":""}>Place names</label>`;
+  items.forEach(i => { if (i.id && i.on) $("#"+i.id).onchange = e => i.on(e.target.value); });
+  $("#op").oninput = e => { opacity = e.target.value/100; overlay && overlay.setOpacity(opacity); };
+  $("#names").onchange = e => { showNames = e.target.checked; $("#map").classList.toggle("nonames", !showNames); };
+}
+let opacity = .85;
+
+/* ---------- map helpers ---------- */
+function showImage(url, pixel){
+  const b = A.bounds, bb = [[b[1],b[0]],[b[3],b[2]]];
+  if (overlay) map.removeLayer(overlay);
+  overlay = L.imageOverlay(url, bb, {opacity, className: pixel ? "px" : "", interactive:false}).addTo(map);
+  sitesLayer && sitesLayer.bringToFront();
+}
+/* ---------- hot areas outside the study sites ---------- */
+let areaLayer = null;
+const RE = 6378137, y2lat = y => (2*Math.atan(Math.exp(y/RE)) - Math.PI/2) * 180/Math.PI;
+const hav = (a,b,c,d) => { const r = Math.PI/180, x = Math.sin((c-a)*r/2)**2 + Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2; return 12742*Math.asin(Math.sqrt(x)); };
+const compass = (a,b,c,d) => { const r = Math.PI/180, y = Math.sin((d-b)*r)*Math.cos(c*r), x = Math.cos(a*r)*Math.sin(c*r) - Math.sin(a*r)*Math.cos(c*r)*Math.cos((d-b)*r); return ["N","NE","E","SE","S","SW","W","NW"][Math.round(((Math.atan2(y,x)/r)+360)%360/45)%8]; };
+function near(lat, lon){
+  let best = null, bd = 1e9;
+  for (const s of A.sites){ const d = hav(lat,lon,s.lat,s.lon); if (d < bd){ bd = d; best = s; } }
+  if (!best) return `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  return bd < 0.4 ? `next to ${nm(best)}` : `${bd.toFixed(1)} km ${compass(best.lat,best.lon,lat,lon)} of ${nm(best)}`;
+}
+function clearAreas(){ if (areaLayer){ map.removeLayer(areaLayer); areaLayer = null; } }
+function showAreas(list, what){
+  clearAreas();
+  if (!list) return "";
+  areaLayer = L.layerGroup(list.map((a,k) => L.marker([a.lat,a.lon], {pane:"sites", icon:L.divIcon({className:"hotpin", html:`<span>${k+1}</span>`, iconSize:[26,26], iconAnchor:[13,13]})}).on("click", () => openArea(a,k)))).addTo(map);
+  const head = `<h3>Hot areas outside the study sites</h3><p class="note">${esc(what)} that do not touch any of the 80 study sites, largest first (numbered red markers on the map). Tap one to zoom to it.</p>`;
+  if (!list.length) return head + `<p class="note">None this time: every hot patch touches a study site or is very small.</p>`;
+  return head + `<ol class="sites" id="areas">${list.map((a,k) => `<li data-k="${k}"><span><b class="pinno">${k+1}</b> ${esc(near(a.lat,a.lon))}<br><small>${a.km2.toFixed(2)} km²${a.extra?" · "+esc(a.extra):""}</small></span><span class="v">${a.t!=null?a.t.toFixed(1)+" °C":""}</span></li>`).join("")}</ol>`;
+}
+function bindAreas(list){ document.querySelectorAll("#areas li").forEach(li => li.onclick = () => { const k = +li.dataset.k, a = list[k]; map.setView([a.lat,a.lon], 14); openArea(a,k); }); }
+function openArea(a, k){
+  const d = document.createElement("div");
+  d.innerHTML = `<b>Hot area ${k+1}</b> · outside the study sites<br>${esc(near(a.lat,a.lon))}<br>Size: <b>${a.km2.toFixed(2)} km²</b>${a.t!=null?`<br>Average <b>${a.t.toFixed(1)} °C</b>${a.tmax!=null?`, hottest point ${a.tmax.toFixed(1)} °C`:""}`:""}${a.extra?`<br>${esc(a.extra)}`:""}<br><small>${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}</small><br><button class="look" type="button">Look up the area name</button><div class="nmres"></div>`;
+  d.querySelector(".look").onclick = async ev => {
+    const out = d.querySelector(".nmres"); ev.target.disabled = true; out.textContent = "Looking up…";
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=en&lat=${a.lat}&lon=${a.lon}`);
+      const j = await r.json(), ad = j.address || {};
+      const parts = [...new Set([ad.neighbourhood, ad.quarter, ad.suburb, ad.city_district, ad.road, ad.industrial, ad.commercial].filter(Boolean))].slice(0,3);
+      out.textContent = parts.length ? parts.join(", ") : (j.display_name || "No name found").split(",").slice(0,3).join(",");
+    } catch(e) { out.textContent = "Name lookup unavailable right now."; ev.target.disabled = false; }
+  };
+  L.popup({maxWidth:300}).setLatLng([a.lat,a.lon]).setContent(d).openOn(map);
+}
+function gridAreas(isHot, info){            // connected hot 1 km cells, not touching a study site
+  const {W,H,xy:[x0,y0,x1,y1]} = A.daily, n = W*H, seen = new Uint8Array(n), out = [];
+  const siteCells = new Set(A.sites.map(s => cellOf(s.lat,s.lon)).filter(i => i >= 0));
+  const km2 = ((x1-x0)/W * Math.cos((A.bounds[1]+A.bounds[3])/2*Math.PI/180) / 1000) ** 2;
+  for (let i=0;i<n;i++){
+    if (seen[i] || !isHot(i)) continue;
+    const stack = [i], cells = []; seen[i] = 1; let touch = false;
+    while (stack.length){ const j = stack.pop(); cells.push(j); if (siteCells.has(j)) touch = true;
+      const r = Math.floor(j/W), c = j%W;
+      for (let dr=-1;dr<=1;dr++) for (let dc=-1;dc<=1;dc++){ const rr=r+dr, cc=c+dc; if ((dr||dc) && rr>=0 && cc>=0 && rr<H && cc<W){ const q=rr*W+cc; if (!seen[q] && isHot(q)){ seen[q]=1; stack.push(q); } } } }
+    if (touch) continue;
+    const a = info(cells); const j = a.at, r = Math.floor(j/W), c = j%W;
+    a.lat = y2lat(y1 - (r+.5)*(y1-y0)/H); a.lon = (x0 + (c+.5)*(x1-x0)/W) / RE * 180/Math.PI; a.km2 = cells.length*km2;
+    out.push(a);
+  }
+  return out.sort((p,q) => q.km2-p.km2 || (q.t??0)-(p.t??0)).slice(0,12);
+}
+function legend(html){ legendCtl.getContainer().innerHTML = html; legendCtl.getContainer().hidden = !html; }
+const rampLeg = (t, lg) => `<b>${esc(t)}</b><div class="ramp" style="background:linear-gradient(90deg,${lg.colors.map(c=>`rgb(${c.join(",")})`).join(",")})"></div><div class="lr"><span>${lg.min} °C</span><span>${lg.max} °C</span></div>`;
+const clsLeg = (t, items) => `<b>${esc(t)}</b>` + items.map(([l,c]) => `<div class="cl"><i style="background:${c}"></i>${esc(l)}</div>`).join("");
+function layerLegend(l){ return l.legend.type === "ramp" ? rampLeg(l.view==="dnd"?"Day minus night":"Land surface temperature", l.legend) : clsLeg(l.view==="hot"?"Hot spots":l.view==="persist"?"Persistent hot spots":l.view==="zones"?"Urban zones":"Land cover", l.legend.items.map(i=>[i.label,i.color])); }
+const siteById = id => A.sites.find(s => s.id === id);
+let popupFor = () => "";
+function siteList(rows, fmt){
+  return `<ol class="sites">${rows.map(([s,v]) => `<li data-id="${esc(s.id)}"><span>${esc(nm(s))}<br><small><span style="color:${SCOL[s.cls]||"#333"};font-weight:700">${esc(s.id)}</span> · ${esc(CLS[s.cls]||s.cls)}</small></span><span class="v">${esc(fmt(v))}</span></li>`).join("")}</ol>`;
+}
+function bindList(){ document.querySelectorAll("ol.sites li").forEach(li => li.onclick = () => { const s = siteById(li.dataset.id); map.setView([s.lat,s.lon], 13); openSite(s); }); }
+function openSite(s){ L.popup().setLatLng([s.lat,s.lon]).setContent(`<b>${esc(nm(s))}</b><br><small><span style="color:${SCOL[s.cls]||"#333"};font-weight:700">${esc(s.id)}</span> · ${esc(CLS[s.cls]||s.cls)}</small><br>${popupFor(s)}`).openOn(map); }
+
+/* ---------- SEASONAL ---------- */
+function seasonal(){
+  const s = st.seasonal;
+  const isAll = s.season === "all", lc = s.view === "landcover" || s.view === "zones";
+  if (s.sat === "combined" && s.view === "lst") s.view = "hot";
+  const pool = LY.filter(l => l.tab==="seasonal" && l.when===s.season && l.sensor===s.sat && (l.view==="lst"||l.view==="hot"));
+  const times = uniq(pool.map(l => l.time)).sort((a,b)=>["day","night",...TORD].indexOf(a)-["day","night",...TORD].indexOf(b));
+  if (!times.includes(s.time)) s.time = times.includes("night") ? "night" : times[0];
+  const tl = t => (pool.find(l=>l.time===t)||{}).tlabel || t;
+  const sats = ["combined","landsat","modis","slstr"].map(v => [v, SN[v], !LY.some(l => l.tab==="seasonal" && l.sensor===v)]);
+  bar([
+    sel("s-sat","Satellite",sats,s.sat,v=>{s.sat=v;go();}, lc),
+    sel("s-season","Season",[...SEAS.map(x=>[x,SL[x]]),["all","All seasons (persistent hot spots)", s.sat==="combined"]],s.season,v=>{s.season=v;go();}, lc),
+    sel("s-time","Time of day",times.map(t=>[t,tl(t)]),s.time,v=>{s.time=v;go();}, isAll||lc||!times.length),
+    sel("s-view","Show",[["hot","Hot spots"],["lst","Temperature",s.sat==="combined"],["zones","Urban zones (dense, suburbs, industrial…)", !LY.some(x=>x.view==="zones")],["landcover","Land cover (built-up mask)"]],s.view,v=>{s.view=v;go();}, isAll)
+  ]);
+  const l = lc ? LY.find(x=>x.view===s.view)
+          : isAll ? LY.find(x=>x.view==="persist" && x.sensor===s.sat)
+          : LY.find(x=>x.tab==="seasonal" && x.when===s.season && x.sensor===s.sat && x.time===s.time && x.view===s.view);
+  draw30(l, s.sat === "combined" && !lc && !isAll
+    ? `Combined: ${l?.n||"all"} ${s.time==="day"?"daytime":"night-time"} maps from the three satellites, ranked together. Red = built-up areas all satellites agree are among the hottest 10%.`
+    : isAll ? "Hot in at least half of the day maps, half of the night maps, or both (all four seasons)." : "");
+}
+function zoneBars(l){
+  if (l.view === "zones" && l.zone_km2){
+    const tot = Object.values(l.zone_km2).reduce((a,b)=>a+b,0) || 1;
+    return `<h3>Area of each zone</h3>` + ZN.filter(([k])=>l.zone_km2[k]).map(([k,lab,c]) => `<div class="zrow"><span>${esc(lab)}</span><span class="zbar"><i style="width:${(l.zone_km2[k]/tot*100).toFixed(1)}%;background:${c}"></i></span><b>${Math.round(l.zone_km2[k]).toLocaleString()} km²</b></div>`).join("") + `<p class="note">Zones from the global Local Climate Zone map (100 m) inside AlphaEarth built-up land; green = AlphaEarth vegetation; open desert = sand with almost no buildings (GHSL). Switch "Show" to Temperature to compare their heat.</p>`;
+  }
+  if (l.view !== "lst" || !l.zones || !Object.keys(l.zones).length) return "";
+  const z = l.zones, vals = ZN.filter(([k])=>z[k]!=null), lo = Math.min(...vals.map(([k])=>z[k])) - 1, hi = Math.max(...vals.map(([k])=>z[k]));
+  const d = z.desert;
+  return `<h3>Temperature by urban zone</h3><p class="note">Average of each zone in this map${d!=null?"; difference from open desert in brackets":""}.</p>` +
+    vals.map(([k,lab,c]) => `<div class="zrow"><span>${esc(lab)}</span><span class="zbar"><i style="width:${((z[k]-lo)/(hi-lo)*100).toFixed(1)}%;background:${c}"></i></span><b>${z[k].toFixed(1)} °C${d!=null&&k!=="desert"?` <small>(${z[k]-d>=0?"+":""}${(z[k]-d).toFixed(1)})</small>`:""}</b></div>`).join("");
+}
+function draw30(l, explain){
+  if (!l){ if (overlay) map.removeLayer(overlay); overlay=null; legend(""); $("#side").innerHTML = `<h2>No map for this choice</h2><p class="note">This satellite has no map for this season or time. Try another time of day.</p>`; return; }
+  showImage(l.file, false); legend(layerLegend(l));
+  const land = A.sites.filter(x => x.cls !== "Water" && l.sites[x.id] != null);
+  let kpi = "", rows = [], fmt = v => v;
+  if (l.view === "lst"){
+    const mean = c => { const v = land.filter(x=>x.cls===c).map(x=>l.sites[x.id]); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : NaN; };
+    const d = mean("Urban") - mean("Desert");
+    kpi = `<div><b>${l.stats.median ?? "–"}°</b><span>middle value of the map</span></div><div><b>${isFinite(d)?(d>0?"+":"")+d.toFixed(1)+"°":"–"}</b><span>urban sites minus desert sites</span></div>`;
+    rows = land.map(x=>[x,l.sites[x.id]]).sort((a,b)=>b[1]-a[1]).slice(0,10); fmt = v => v.toFixed(1)+" °C";
+    popupFor = x => l.sites[x.id]!=null ? `${esc(l.title)}: <b>${l.sites[x.id].toFixed(1)} °C</b>` : "no value";
+  } else if (l.view === "hot"){
+    kpi = `<div><b>${(l.stats.hot_share ?? 10)}%</b><span>of built-up Dubai is a hot spot (red)</span></div>`;
+    rows = land.map(x=>[x,l.sites[x.id]]).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    fmt = v => v>=90 ? `hot · rank ${Math.round(v)}` : v>=75 ? `warm · rank ${Math.round(v)}` : `rank ${Math.round(v)}`;
+    popupFor = x => l.sites[x.id]!=null ? `Heat rank: <b>${Math.round(l.sites[x.id])} / 100</b> (the site is hotter than ${Math.round(l.sites[x.id])}% of built-up Dubai in this map)${l.sites[x.id]>=90?" · hot spot":""}` : "no value";
+  } else {
+    const it = v => (l.legend.items.find(i=>i.v===v)||{}).label || "—";
+    rows = l.view==="zones" ? land.map(x=>[x,l.sites[x.id]]).sort((a,b)=>a[1]-b[1]) : land.filter(x=>l.sites[x.id]>=(l.view==="persist"?2:1)).map(x=>[x,l.sites[x.id]]).sort((a,b)=>b[1]-a[1]).slice(0,14); fmt = it;
+    if (l.view==="persist") kpi = `<div><b>${land.filter(x=>l.sites[x.id]>=2).length}</b><span>study sites that are persistent hot spots</span></div>`;
+    popupFor = x => esc(it(l.sites[x.id]));
+  }
+  const hl = l.view==="hot" ? l : l.view==="lst" ? LY.find(x => x.id === l.id + "_hot") : null;
+  const areasHtml = hl && hl.areas ? showAreas(hl.areas, "Patches of hot spots (hottest 10%) in this map") : (clearAreas(), "");
+  const zoneHtml = zoneBars(l);
+  $("#side").innerHTML = `<h2>${esc(l.title)}</h2>${explain?`<p class="note">${esc(explain)}</p>`:""}<div class="kpi">${kpi}</div>${zoneHtml}${areasHtml}<h3>Study sites</h3><p class="note">${l.view==="zones"?"Zone each study site falls in, dense downtown first":l.view==="lst"?"Hottest land sites":"Strongest first"}. Tap one to find it.</p>${siteList(rows,fmt)}`;
+  bindList(); hl && hl.areas && bindAreas(hl.areas);
+}
+
+/* ---------- DIURNAL ---------- */
+function diurnal(){
+  const s = st.diurnal;
+  const pool = LY.filter(l => l.tab==="seasonal" && l.when===s.season && l.sensor===s.sat && l.view==="lst");
+  const times = TORD.filter(t => pool.some(l=>l.time===t));
+  const hasD = LY.some(l=>l.view==="dnd" && l.when===s.season && l.sensor===s.sat);
+  if (s.time !== "dnd" && !times.includes(s.time)) s.time = times[times.length-1] || "morning";
+  if (s.time === "dnd" && !hasD) s.time = times[0];
+  bar([
+    sel("d-sat","Satellite",["modis","slstr","landsat"].map(v=>[v,SN[v]]),s.sat,v=>{s.sat=v;go();}),
+    sel("d-season","Season",SEAS.map(x=>[x,SL[x]]),s.season,v=>{s.season=v;go();}),
+    {html:`<div class="f">Time of day<div class="seg" id="d-time">${TORD.map(t=>{const l=pool.find(x=>x.time===t);return `<button data-v="${t}" aria-pressed="${s.time===t}" ${l?"":"disabled"}>${esc(l?l.tlabel:t[0].toUpperCase()+t.slice(1))}</button>`;}).join("")}<button data-v="dnd" aria-pressed="${s.time==="dnd"}" ${hasD?"":"disabled"}>Day minus night</button></div></div>`}
+  ]);
+  document.querySelectorAll("#d-time button").forEach(b => b.onclick = () => { s.time = b.dataset.v; go(); });
+  const l = s.time==="dnd" ? LY.find(x=>x.view==="dnd"&&x.when===s.season&&x.sensor===s.sat) : pool.find(x=>x.time===s.time);
+  if (!l){ draw30(null); return; }
+  showImage(l.file,false); legend(layerLegend(l));
+  popupFor = x => { s.site = x.id; save(); setTimeout(chart,0); return pool.map(p=>`${esc(p.tlabel)}: <b>${p.sites[x.id]!=null?p.sites[x.id].toFixed(1)+" °C":"–"}</b>`).join("<br>"); };
+  $("#side").innerHTML = `<h2>${esc(SN[s.sat])} through the day</h2><p class="note">${esc(SL[s.season])}. Average of each urban zone (or of the study sites in each class); tap a site to add its own line.${s.sat==="landsat"?" Landsat passes only in the morning, so pick MODIS for the full day.":""}</p><svg id="chart" width="100%" height="240" role="img" aria-label="Temperature through the day"></svg><p class="note" id="dnote"></p>`;
+  chart();
+}
+function chart(){
+  const svg = $("#chart"); if (!svg) return;
+  const s = st.diurnal, pool = TORD.map(t => LY.find(l => l.tab==="seasonal"&&l.when===s.season&&l.sensor===s.sat&&l.view==="lst"&&l.time===t)).map((l,i)=>[TORD[i],l]).filter(x=>x[1]);
+  const W = svg.clientWidth || 320, H = 240, p = {l:36,r:30,t:12,b:34};
+  const useZ = pool.some(([t,l]) => l.zones && Object.keys(l.zones).length);
+  const series = useZ ? ZN.filter(([k]) => k !== "built_other").map(([k,lab,col]) => ({name:lab, col, v:pool.map(([t,l]) => (l.zones||{})[k] ?? null)})).filter(se => se.v.some(v => v != null)) : [["Urban","#c81d25"],["Desert","#c9a227"],["Vegetation","#4daf4a"]].map(([c,col]) => ({name:c,col,v:pool.map(([t,l]) => { const v = A.sites.filter(x=>x.cls===c && l.sites[x.id]!=null).map(x=>l.sites[x.id]); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; })}));
+  const site = s.site && siteById(s.site);
+  if (site) series.push({name:nm(site),col:"#1d1b19",dash:true,v:pool.map(([t,l])=>l.sites[site.id]??null)});
+  const all = series.flatMap(x=>x.v).filter(v=>v!=null);
+  if (!all.length || pool.length < 1){ svg.innerHTML = ""; return; }
+  const lo = Math.floor(Math.min(...all)-1), hi = Math.ceil(Math.max(...all)+1);
+  const X = i => p.l + (pool.length===1 ? (W-p.l-p.r)/2 : i*(W-p.l-p.r)/(pool.length-1)), Y = v => p.t + (hi-v)/(hi-lo)*(H-p.t-p.b);
+  let g = "";
+  for (let k=0;k<=4;k++){ const v = lo+(hi-lo)*k/4; g += `<line x1="${p.l}" x2="${W-p.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e2ddd5"/><text x="${p.l-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(0)}°</text>`; }
+  pool.forEach(([t,l],i) => g += `<text x="${X(i)}" y="${H-12}" text-anchor="middle">${esc(l.tlabel.split(" ").pop())}</text>`);
+  series.forEach(se => { const pts = se.v.map((v,i)=>v==null?null:[X(i),Y(v)]).filter(Boolean); g += `<polyline fill="none" stroke="${se.col}" stroke-width="2.5" ${se.dash?'stroke-dasharray="5 4"':""} points="${pts.map(q=>q.join(",")).join(" ")}"/>` + pts.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="${se.col}"/>`).join(""); });
+  svg.innerHTML = g;
+  $("#dnote").innerHTML = series.map(se=>`<span style="color:${se.col};font-weight:600">■</span> ${esc(se.name)}`).join(" &nbsp; ");
+}
+
+/* ---------- DAILY + MONTHLY (1 km cubes) ---------- */
+const cache = new Map();
+async function cube(key, ym){
+  const m = A.daily.months[ym]; const e = m && m[key]; if (!e) return null;
+  const ck = e.file + "|" + key;
+  if (cache.has(ck)) return cache.get(ck);
+  if (!cache.has(e.file)){
+    $("#status").textContent = "Loading " + fmtMonth(ym) + "…";
+    const r = await fetch(e.file); if (!r.ok) throw new Error(e.file + " " + r.status);
+    cache.set(e.file, new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()));
+    $("#status").textContent = statusText;
+  }
+  const buf = cache.get(e.file), n = A.daily.W*A.daily.H, o = e.offset || 0, len = n*e.dates.length;
+  const c = {dates:e.dates, R:buf.subarray(o, o+len), T:buf.subarray(o+len, o+2*len), n};
+  cache.set(ck, c); return c;
+}
+const canvas = document.createElement("canvas");
+function paint(fn){
+  const {W,H} = A.daily; canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d"), img = ctx.createImageData(W,H);
+  for (let i=0;i<W*H;i++){ const c = fn(i); if (c){ img.data.set(c, i*4); } }
+  ctx.putImageData(img,0,0); showImage(canvas.toDataURL(), true);
+}
+const hex = (h,a=230) => [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16),a];
+const HC = HOTC.map(([,c],k)=>hex(c,k?235:70)), MC = MCL.map(([,c],k)=>hex(c,k?235:70));
+function cellOf(lat,lon){
+  const R = 6378137, [x0,y0,x1,y1] = A.daily.xy, x = R*lon*Math.PI/180, y = R*Math.log(Math.tan(Math.PI/4+lat*Math.PI/360));
+  const c = Math.floor((x-x0)/(x1-x0)*A.daily.W), r = Math.floor((y1-y)/(y1-y0)*A.daily.H);
+  return (c<0||r<0||c>=A.daily.W||r>=A.daily.H) ? -1 : r*A.daily.W+c;
+}
+const temp = v => v===255 ? null : v/A.daily.tscale[0]+A.daily.tscale[1];
+const keyOf = (sat,dn) => `${sat}_${dn}`;
+const monthsFor = key => Object.keys(A.daily.months).filter(m => A.daily.months[m][key]).sort();
+
+async function daily(){
+  const s = st.daily, key = keyOf(s.sat,s.dn), months = monthsFor(key);
+  if (!months.includes(s.month)) s.month = months[months.length-1] || "";
+  const e = s.month && A.daily.months[s.month][key];
+  const dates = e ? e.dates : [];
+  if (!dates.includes(s.date)) s.date = dates[dates.length-1] || "";
+  const k = dates.indexOf(s.date);
+  bar([
+    sel("y-sat","Satellite",["combined","modis","slstr"].map(v=>[v,v==="combined"?"Combined (MODIS + Sentinel-3)":SN[v],!monthsFor(keyOf(v,s.dn)).length]),s.sat,v=>{s.sat=v;go();}),
+    sel("y-dn","Day or night",[["day","Daytime"],["night","Night-time"]],s.dn,v=>{s.dn=v;go();}),
+    sel("y-month","Month",months.map(m=>[m,fmtMonth(m)]),s.month,v=>{s.month=v;s.date="";go();},!months.length),
+    {html:`<button class="step" id="y-prev" aria-label="Previous day" ${k>0||months.indexOf(s.month)>0?"":"disabled"}>‹</button>`},
+    sel("y-date","Day",dates.map(d=>[d,fmtDay(d)]),s.date,v=>{s.date=v;go();},!dates.length),
+    {html:`<button class="step" id="y-next" aria-label="Next day" ${k<dates.length-1||months.indexOf(s.month)<months.length-1?"":"disabled"}>›</button>`}
+  ]);
+  const stepDay = async d => { let i = k+d; if (i>=0 && i<dates.length){ s.date = dates[i]; return go(); }
+    const mi = months.indexOf(s.month)+d; if (mi<0||mi>=months.length) return; s.month = months[mi]; const ds = A.daily.months[s.month][key].dates; s.date = d>0 ? ds[0] : ds[ds.length-1]; go(); };
+  $("#y-prev").onclick = () => stepDay(-1); $("#y-next").onclick = () => stepDay(1);
+  if (!e){ legend(""); if (overlay) map.removeLayer(overlay); $("#side").innerHTML = `<h2>No daily data</h2><p class="note">No daily files were found for this choice.</p>`; return; }
+  const c = await cube(key, s.month), off = k*c.n, R = c.R, T = c.T;
+  paint(i => { const r = R[off+i]; return r===255 ? null : r>=A.daily.hot ? HC[2] : r>=A.daily.warm ? HC[1] : HC[0]; });
+  legend(clsLeg("Hot spots, " + fmtDay(s.date), HOTC.slice().reverse()));
+  let nv=0, nh=0, tH=[], tO=[];
+  for (let i=0;i<c.n;i++){ const r=R[off+i]; if (r===255) continue; nv++; const t=temp(T[off+i]); if (r>=A.daily.hot){ nh++; t!=null&&tH.push(t);} else t!=null&&tO.push(t); }
+  const avg = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : NaN, gap = avg(tH)-avg(tO);
+  const land = A.sites.filter(x=>x.cls!=="Water").map(x=>[x,cellOf(x.lat,x.lon)]).filter(([x,i])=>i>=0&&R[off+i]!==255);
+  const hotSites = land.filter(([x,i])=>R[off+i]>=A.daily.hot).map(([x,i])=>[x,{r:R[off+i],t:temp(T[off+i])}]).sort((a,b)=>b[1].r-a[1].r);
+  popupFor = x => { const i = cellOf(x.lat,x.lon); if (i<0||R[off+i]===255) return "No built-up 1 km cell with a clear view this day."; const t = temp(T[off+i]); return `Heat rank: <b>${R[off+i]} / 100</b>${R[off+i]>=A.daily.hot?" (hot spot)":""}<br>${t!=null?`Temperature: <b>${t.toFixed(1)} °C</b>`:""}`; };
+  const dAreas = gridAreas(i => { const r = R[off+i]; return r !== 255 && r >= A.daily.hot; }, cells => {
+    let at = cells[0], best = -1, sum = 0, nT = 0, mx = -99;
+    for (const j of cells){ const t = temp(T[off+j]); if (t != null){ sum += t; nT++; if (t > mx){ mx = t; at = j; } } }
+    return {at, t: nT ? sum/nT : null, tmax: nT ? mx : null};
+  });
+  const dHtml = showAreas(dAreas, "Patches of hot 1 km cells this day");
+  $("#side").innerHTML = `<h2>${esc(fmtDay(s.date))}</h2><p class="note">${s.dn==="day"?"Daytime":"Night-time"} · ${esc(s.sat==="combined"?"MODIS and Sentinel-3 ranked together":SN[s.sat])} · 1 km cells · ${nv} built-up cells had a clear view.</p>
+  <div class="kpi"><div><b>${nh}</b><span>hot-spot cells (≈ km²)</span></div><div><b>${isFinite(gap)?"+"+gap.toFixed(1)+"°":"–"}</b><span>hot spots vs other built-up</span></div></div>
+  <h3>Study sites in a hot spot today</h3><p class="note">Rank 0–100 = position among all built-up areas that day (100 = hottest). Rank 90 or more is a hot spot: hotter than at least 90% of built-up Dubai.</p>${hotSites.length?siteList(hotSites.slice(0,15),v=>`rank ${v.r}${v.t!=null?" · "+v.t.toFixed(1)+" °C":""}`):`<p class="note">None of the study sites fell in a hot spot on this day.</p>`}
+  ${s.sat==="combined"?`<p class="note">Combined temperatures are the average of the satellites that saw the place that day.</p>`:""}`;
+  $("#side").insertAdjacentHTML("beforeend", dHtml); bindList(); bindAreas(dAreas);
+}
+
+async function monthly(){
+  const s = st.monthly;
+  const lsMonths = uniq(LY.filter(l=>l.tab==="monthly"&&l.sensor==="landsat"&&l.view==="hot").map(l=>l.when)).sort();
+  if (s.sat==="landsat") s.dn = "day";
+  const key = keyOf(s.sat,s.dn), months = s.sat==="landsat" ? lsMonths : monthsFor(key);
+  if (!months.includes(s.month)) s.month = months[months.length-1] || "";
+  bar([
+    sel("m-sat","Satellite",["combined","landsat","modis","slstr"].map(v=>[v,v==="combined"?"Combined (MODIS + Sentinel-3)":SN[v], v==="landsat"?!lsMonths.length:!monthsFor(keyOf(v,s.dn)).length&&!monthsFor(keyOf(v,"day")).length]),s.sat,v=>{s.sat=v;go();}),
+    sel("m-dn","Day or night",[["day","Daytime"],["night","Night-time",s.sat==="landsat"]],s.dn,v=>{s.dn=v;go();},s.sat==="landsat"),
+    sel("m-month","Month",months.map(m=>[m,fmtMonth(m)]),s.month,v=>{s.month=v;go();},!months.length)
+  ]);
+  if (!s.month){ legend(""); if (overlay) map.removeLayer(overlay); $("#side").innerHTML = `<h2>No monthly data</h2>`; return; }
+  if (s.sat==="landsat"){
+    const l = LY.find(x=>x.tab==="monthly"&&x.sensor==="landsat"&&x.when===s.month&&x.view==="hot");
+    draw30(l, "Landsat sees each place once or twice a month at 30 m, so this is the hot-spot map of that month's cloud-free Landsat picture.");
+    $("#side h2").textContent = "Landsat hot spots · " + fmtMonth(s.month);
+    return;
+  }
+  const c = await cube(key, s.month), N = c.dates.length, n = c.n;
+  const hot = new Uint16Array(n), val = new Uint16Array(n);
+  for (let d=0; d<N; d++){ const o=d*n; for (let i=0;i<n;i++){ const r=c.R[o+i]; if (r!==255){ val[i]++; if (r>=A.daily.hot) hot[i]++; } } }
+  const cls = i => val[i]<3 ? -1 : hot[i]===0 ? 0 : hot[i]/val[i]>=.5 ? 3 : hot[i]/val[i]>=.25 ? 2 : 1;
+  paint(i => { const k = cls(i); return k<0 ? null : MC[k]; });
+  legend(clsLeg("Share of clear days a hot spot", MCL.slice().reverse()));
+  let np=0; for (let i=0;i<n;i++) if (cls(i)===3) np++;
+  const land = A.sites.filter(x=>x.cls!=="Water").map(x=>[x,cellOf(x.lat,x.lon)]).filter(([x,i])=>i>=0&&val[i]>=3);
+  const rows = land.filter(([x,i])=>hot[i]>0).map(([x,i])=>[x,{h:hot[i],v:val[i]}]).sort((a,b)=>b[1].h/b[1].v-a[1].h/a[1].v);
+  popupFor = x => { const i = cellOf(x.lat,x.lon); return i<0||val[i]<3 ? "Not enough clear days for this place." : `Hot spot on <b>${hot[i]} of ${val[i]}</b> clear days (${Math.round(hot[i]/val[i]*100)}%)`; };
+  const mAreas = gridAreas(i => cls(i) === 3, cells => {
+    let at = cells[0], bs = -1, sh = 0;
+    for (const j of cells){ const f = hot[j]/val[j]; sh += f; if (f > bs){ bs = f; at = j; } }
+    return {at, extra: `hot on ${Math.round(sh/cells.length*100)}% of clear days on average`};
+  });
+  const mHtml = showAreas(mAreas, "Patches of persistent hot spots (hot on half the clear days or more)");
+  $("#side").innerHTML = `<h2>${esc(fmtMonth(s.month))}</h2><p class="note">${s.dn==="day"?"Daytime":"Night-time"} · ${esc(s.sat==="combined"?"MODIS and Sentinel-3 ranked together":SN[s.sat])} · ${N} clear days.</p>
+  <div class="kpi"><div><b>${np}</b><span>persistent hot-spot cells (≈ km²)</span></div><div><b>${rows.filter(r=>r[1].h/r[1].v>=.5).length}</b><span>study sites persistent</span></div></div>
+  <h3>Study sites by share of hot days</h3>${rows.length?siteList(rows.slice(0,15),v=>`${v.h}/${v.v} days · ${Math.round(v.h/v.v*100)}%`):`<p class="note">No study site was a hot spot this month.</p>`}`;
+  $("#side").insertAdjacentHTML("beforeend", mHtml); bindList(); bindAreas(mAreas);
+}
+
+/* ---------- tabs ---------- */
+function go(){
+  save();
+  const about = tab === "about";
+  $("#mainview").style.display = about ? "none" : ""; $("#bar").style.display = about ? "none" : ""; $("#about").style.display = about ? "block" : "none";
+  if (about) return;
+  map.closePopup(); map.invalidateSize(); clearAreas();
+  const f = {seasonal, diurnal, daily, monthly}[tab];
+  Promise.resolve(f()).catch(err => { $("#side").innerHTML = `<h2>Could not load this view</h2><p class="note">${esc(err.message)}</p>`; });
+  try { history.replaceState(null, "", "#" + tab); } catch(e) {}
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x===b)); go(); });
+let statusText = "";
+fetch("data/atlas.json").then(r => { if (!r.ok) throw new Error("data/atlas.json " + r.status); return r.json(); }).then(async a => {
+  A = a; LY = a.layers;
+  const nd = Object.values(a.daily?.months||{}).reduce((n,m)=>n+Math.max(...Object.values(m).map(e=>e.dates.length)),0);
+  statusText = `${a.period} · ${LY.length} maps · ${nd} daily maps`;
+  $("#status").textContent = statusText;
+  const b = a.bounds;
+  map = L.map("map", {zoomSnap:.5, attributionControl:true}).fitBounds([[b[1],b[0]],[b[3],b[2]]]);
+  map.createPane("labels"); map.getPane("labels").style.zIndex = 440; map.getPane("labels").style.pointerEvents = "none";
+  const esri = p => `https://server.arcgisonline.com/ArcGIS/rest/services/${p}/MapServer/tile/{z}/{y}/{x}`;
+  const osmA = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+  const sat = L.layerGroup([
+    L.tileLayer(esri("World_Imagery"), {maxZoom:19, attribution:"Imagery © Esri, Maxar, Earthstar Geographics"}),
+    L.tileLayer(esri("Reference/World_Transportation"), {maxZoom:19, pane:"labels", opacity:.7}),
+    L.tileLayer(esri("Reference/World_Boundaries_and_Places"), {maxZoom:19, pane:"labels"})]);
+  const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:osmA});
+  const light = CARTO_KEY ? L.tileLayer("https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=" + encodeURIComponent(CARTO_KEY), {maxZoom:19, attribution:osmA + " © CARTO"})
+                          : L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, className:"basegrey", attribution:osmA});
+  const bases = {"Satellite with names":sat, "Street map (colour)":streets, "Light map":light};
+  let baseName = "Satellite with names"; try { baseName = localStorage.getItem("dta_base") || baseName; } catch(e) {}
+  (bases[baseName] || sat).addTo(map);
+  L.control.layers(bases, null, {position:"topright", collapsed:false}).addTo(map);
+  map.on("baselayerchange", e => { try { localStorage.setItem("dta_base", e.name); } catch(x) {} });
+  let fails = 0;
+  sat.eachLayer(t => t.on("tileerror", () => { if (++fails === 6 && map.hasLayer(sat)){ map.removeLayer(sat); streets.addTo(map); } }));
+  map.createPane("sites"); map.getPane("sites").style.zIndex = 450;
+  if (!a.sites || !a.sites.length) a.sites = SITES_GJ.features.map(f => ({...f.properties}));   // exact site locations even if the build had no polygon file
+  let polys = SITES_GJ; try { const r = await fetch("data/sites.geojson"); if (r.ok) polys = await r.json(); } catch(e) {}
+  const clsOf = id => (A.sites.find(x => x.id === id) || {}).cls;
+  const outline = L.geoJSON(polys, {pane:"sites", style: f => ({color: SCOL[clsOf(f.properties.id)] || "#fff", weight:3, opacity:1, fillOpacity:.08, fillColor: SCOL[clsOf(f.properties.id)] || "#fff"})});
+  const marks = a.sites.map(s => L.circleMarker([s.lat,s.lon], {pane:"sites", radius:6, weight:2, color:"#ffffff", fillColor: SCOL[s.cls] || "#1d1b19", fillOpacity:1})
+      .on("click", () => openSite(s)).bindTooltip(`${esc(nm(s))}<span class="code"> · ${esc(s.id)}</span>`, {permanent:true, direction:"right", offset:[7,0], className:"lbl"}));
+  marks.forEach((m,i) => m._cls = a.sites[i].cls);
+  sitesLayer = L.featureGroup([outline, ...marks]).addTo(map);
+  const applyCls = () => { marks.forEach(m => showCls[m._cls] === false ? map.removeLayer(m) : (map.hasLayer(m) || m.addTo(sitesLayer))); outline.eachLayer(p => p.setStyle({opacity: showCls[clsOf(p.feature.properties.id)] === false ? 0 : 1, fillOpacity: showCls[clsOf(p.feature.properties.id)] === false ? 0 : .08})); setTimeout(() => map.fire("moveend"), 50); };
+  const sc = L.control({position:"topright"});
+  sc.onAdd = () => { const d = L.DomUtil.create("div","legend sitekey"); d.innerHTML = "<b>Study sites</b>" + Object.entries(SCOL).map(([k,c]) => `<label class="cl"><input type="checkbox" data-c="${k}" checked><i style="background:${c};border-radius:50%"></i>${k} (${a.sites.filter(x=>x.cls===k).length})</label>`).join(""); L.DomEvent.disableClickPropagation(d); d.querySelectorAll("input").forEach(i => i.onchange = () => { showCls[i.dataset.c] = i.checked; applyCls(); }); return d; };
+  sc.addTo(map);
+  const codes = () => map.getContainer().classList.toggle("showcodes", map.getZoom() >= 13); map.on("zoomend", codes); codes();
+  if (a.sites.length) map.fitBounds(L.featureGroup(marks).getBounds().pad(0.05));
+  const declutter = () => {                     // hide a name if it would overlap one already shown (zoom in to see more)
+    const els = [...document.querySelectorAll(".leaflet-tooltip.lbl")], kept = [];
+    els.forEach(el => el.classList.remove("clash"));
+    els.forEach(el => { const r = el.getBoundingClientRect();
+      if (kept.some(k => r.left < k.right+2 && r.right > k.left-2 && r.top < k.bottom+1 && r.bottom > k.top-1)) el.classList.add("clash"); else kept.push(r); });
+  };
+  map.on("zoomend moveend", declutter); setTimeout(declutter, 300);
+  legendCtl = L.control({position:"bottomleft"}); legendCtl.onAdd = () => { const d = L.DomUtil.create("div","legend"); return d; }; legendCtl.addTo(map);
+  const h = location.hash.slice(1); if (["seasonal","diurnal","daily","monthly","about"].includes(h)) { tab = h; document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x.dataset.tab===h)); }
+  go();
+}).catch(err => { $("#status").textContent = "Could not load the atlas data: " + err.message + ". Open this page from a web host (not by double-clicking the file)."; });
+}
+</script>
+</body>
+</html>
