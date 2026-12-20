@@ -1,0 +1,134 @@
+scale,period,source,time,hot_built_up_pct,clear_days,persistent_cells,mean_hot_cells_per_day
+monthly,2025-01,landsat 30 m,day,10.0,,,
+monthly,2025-02,landsat 30 m,day,10.0,,,
+monthly,2025-03,landsat 30 m,day,10.0,,,
+monthly,2025-04,landsat 30 m,day,10.0,,,
+monthly,2025-05,landsat 30 m,day,10.0,,,
+monthly,2025-06,landsat 30 m,day,10.0,,,
+monthly,2025-07,landsat 30 m,day,10.0,,,
+monthly,2025-08,landsat 30 m,day,10.0,,,
+monthly,2025-09,landsat 30 m,day,10.0,,,
+monthly,2025-10,landsat 30 m,day,10.0,,,
+monthly,2025-11,landsat 30 m,day,10.0,,,
+monthly,2025-12,landsat 30 m,day,10.0,,,
+monthly,2026-01,landsat 30 m,day,10.0,,,
+monthly,2026-02,landsat 30 m,day,10.0,,,
+monthly,2026-03,landsat 30 m,day,10.0,,,
+monthly,2026-04,landsat 30 m,day,10.0,,,
+monthly,2026-05,landsat 30 m,day,10.0,,,
+monthly,2026-06,landsat 30 m,day,10.0,,,
+monthly,2026-07,landsat 30 m,day,10.0,,,
+monthly,2026-08,landsat 30 m,day,10.0,,,
+monthly,2026-09,landsat 30 m,day,10.0,,,
+monthly,2026-10,landsat 30 m,day,10.0,,,
+monthly,2025-01,modis,day,,30.0,71.0,193.7
+monthly,2025-01,combined,day,,30.0,71.0,193.7
+monthly,2025-01,modis,night,,29.0,210.0,207.2
+monthly,2025-01,slstr,night,,3.0,66.0,139.7
+monthly,2025-01,combined,night,,29.0,215.0,208.6
+monthly,2025-02,modis,day,,21.0,64.0,181.5
+monthly,2025-02,slstr,day,,2.0,0.0,109.5
+monthly,2025-02,combined,day,,21.0,82.0,181.5
+monthly,2025-02,modis,night,,16.0,194.0,180.2
+monthly,2025-02,slstr,night,,5.0,142.0,128.0
+monthly,2025-02,combined,night,,16.0,190.0,188.1
+monthly,2025-03,modis,day,,27.0,148.0,209.7
+monthly,2025-03,slstr,day,,2.0,0.0,107.0
+monthly,2025-03,combined,day,,27.0,155.0,209.8
+monthly,2025-03,modis,night,,26.0,179.0,196.6
+monthly,2025-03,slstr,night,,3.0,28.0,114.3
+monthly,2025-03,combined,night,,26.0,181.0,198.0
+monthly,2025-04,modis,day,,28.0,193.0,218.7
+monthly,2025-04,combined,day,,28.0,193.0,218.7
+monthly,2025-04,modis,night,,29.0,189.0,212.8
+monthly,2025-04,slstr,night,,3.0,38.0,141.3
+monthly,2025-04,combined,night,,29.0,188.0,212.9
+monthly,2025-05,modis,day,,31.0,176.0,219.3
+monthly,2025-05,slstr,day,,1.0,0.0,88.0
+monthly,2025-05,combined,day,,31.0,177.0,219.3
+monthly,2025-05,modis,night,,31.0,191.0,219.7
+monthly,2025-05,slstr,night,,6.0,147.0,124.0
+monthly,2025-05,combined,night,,31.0,198.0,219.9
+monthly,2025-06,modis,day,,28.0,210.0,215.8
+monthly,2025-06,slstr,day,,1.0,0.0,87.0
+monthly,2025-06,combined,day,,28.0,210.0,215.8
+monthly,2025-06,modis,night,,30.0,176.0,217.9
+monthly,2025-06,slstr,night,,6.0,139.0,130.7
+monthly,2025-06,combined,night,,30.0,173.0,218.1
+monthly,2025-07,modis,day,,29.0,139.0,204.0
+monthly,2025-07,slstr,day,,1.0,0.0,86.0
+monthly,2025-07,combined,day,,29.0,131.0,204.0
+monthly,2025-07,modis,night,,30.0,154.0,208.5
+monthly,2025-07,slstr,night,,4.0,89.0,110.5
+monthly,2025-07,combined,night,,30.0,152.0,209.6
+monthly,2025-08,modis,day,,27.0,160.0,210.3
+monthly,2025-08,combined,day,,27.0,160.0,210.3
+monthly,2025-08,modis,night,,30.0,152.0,202.5
+monthly,2025-08,slstr,night,,4.0,111.0,131.5
+monthly,2025-08,combined,night,,30.0,152.0,204.4
+monthly,2025-09,modis,day,,30.0,149.0,217.4
+monthly,2025-09,combined,day,,30.0,149.0,217.4
+monthly,2025-09,modis,night,,30.0,181.0,216.6
+monthly,2025-09,slstr,night,,4.0,119.0,134.2
+monthly,2025-09,combined,night,,30.0,185.0,216.8
+monthly,2025-10,modis,day,,31.0,160.0,216.5
+monthly,2025-10,combined,day,,31.0,160.0,216.5
+monthly,2025-10,modis,night,,30.0,193.0,216.1
+monthly,2025-10,slstr,night,,4.0,138.0,149.5
+monthly,2025-10,combined,night,,30.0,196.0,216.2
+monthly,2025-11,modis,day,,28.0,102.0,216.5
+monthly,2025-11,slstr,day,,1.0,0.0,95.0
+monthly,2025-11,combined,day,,28.0,100.0,216.5
+monthly,2025-11,modis,night,,30.0,187.0,211.7
+monthly,2025-11,slstr,night,,5.0,105.0,118.2
+monthly,2025-11,combined,night,,30.0,181.0,212.0
+monthly,2025-12,modis,day,,23.0,51.0,183.2
+monthly,2025-12,combined,day,,23.0,51.0,183.2
+monthly,2025-12,modis,night,,27.0,200.0,180.0
+monthly,2025-12,slstr,night,,1.0,0.0,117.0
+monthly,2025-12,combined,night,,27.0,195.0,180.2
+monthly,2026-01,modis,day,,25.0,145.0,194.7
+monthly,2026-01,combined,day,,25.0,145.0,194.7
+monthly,2026-01,modis,night,,28.0,183.0,203.6
+monthly,2026-01,combined,night,,28.0,183.0,203.6
+monthly,2026-02,modis,day,,27.0,82.0,208.6
+monthly,2026-02,combined,day,,27.0,82.0,208.6
+monthly,2026-02,modis,night,,27.0,205.0,209.3
+monthly,2026-02,slstr,night,,4.0,97.0,114.5
+monthly,2026-02,combined,night,,27.0,203.0,210.3
+monthly,2026-03,modis,day,,14.0,59.0,190.4
+monthly,2026-03,combined,day,,14.0,59.0,190.4
+monthly,2026-03,modis,night,,19.0,161.0,180.1
+monthly,2026-03,combined,night,,19.0,161.0,180.1
+monthly,2026-04,modis,day,,24.0,126.0,200.9
+monthly,2026-04,combined,day,,24.0,126.0,200.9
+monthly,2026-04,modis,night,,24.0,134.0,196.2
+monthly,2026-04,combined,night,,24.0,134.0,196.2
+monthly,2026-05,modis,day,,30.0,218.0,217.3
+monthly,2026-05,combined,day,,30.0,218.0,217.3
+monthly,2026-05,modis,night,,29.0,195.0,219.4
+monthly,2026-05,combined,night,,29.0,195.0,219.4
+monthly,2026-06,modis,day,,30.0,191.0,219.1
+monthly,2026-06,combined,day,,30.0,191.0,219.1
+monthly,2026-06,modis,night,,26.0,183.0,219.4
+monthly,2026-06,combined,night,,26.0,183.0,219.4
+monthly,2026-07,modis,day,,31.0,136.0,215.7
+monthly,2026-07,combined,day,,31.0,136.0,215.7
+monthly,2026-07,modis,night,,30.0,169.0,218.5
+monthly,2026-07,combined,night,,30.0,169.0,218.5
+monthly,2026-08,modis,day,,29.0,84.0,211.3
+monthly,2026-08,combined,day,,29.0,84.0,211.3
+monthly,2026-08,modis,night,,31.0,139.0,210.7
+monthly,2026-08,combined,night,,31.0,139.0,210.7
+monthly,2026-09,modis,day,,29.0,169.0,218.2
+monthly,2026-09,combined,day,,29.0,169.0,218.2
+monthly,2026-09,modis,night,,28.0,171.0,214.5
+monthly,2026-09,combined,night,,28.0,171.0,214.5
+monthly,2026-10,modis,day,,28.0,185.0,209.1
+monthly,2026-10,combined,day,,28.0,185.0,209.1
+monthly,2026-10,modis,night,,30.0,178.0,215.4
+monthly,2026-10,combined,night,,30.0,178.0,215.4
+monthly,2026-11,modis,day,,30.0,52.0,201.2
+monthly,2026-11,combined,day,,30.0,52.0,201.2
+monthly,2026-11,modis,night,,29.0,167.0,208.6
+monthly,2026-11,combined,night,,29.0,167.0,208.6
